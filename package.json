@@ -1,0 +1,26 @@
+{
+  "name": "polity",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Polity is a living society laboratory: set the rules, watch the people adapt, and read the consequences.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,server -c cyan,yellow \"npm run dev -w @polity/web\" \"npm run dev -w @polity/server\"",
+    "build": "npm run build -w @polity/web",
+    "start": "NODE_ENV=production npm run start -w @polity/server",
+    "test": "npm run test -w @polity/engine",
+    "typecheck": "npm run typecheck -w @polity/engine && npm run typecheck -w @polity/server && npm run typecheck -w @polity/web",
+    "demo": "npm run demo -w @polity/engine",
+    "fetch-data": "node scripts/fetch-markets.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
