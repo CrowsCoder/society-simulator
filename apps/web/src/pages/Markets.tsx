@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { AssetId } from "@polity/engine/markets.ts";
+import type { ChartId } from "@polity/engine/markets.ts";
 import { getEvents, getHistory, getWorld, type HistoryPoint, type SimEvent, type WorldSummary } from "../api";
 import { PriceChart } from "../components/PriceChart";
 
-const ASSET_IDS: AssetId[] = ["sp500", "nasdaq", "gold", "silver", "bitcoin"];
+const ASSET_IDS: ChartId[] = ["sp500", "nasdaq", "gold", "silver", "bitcoin", "oil", "yield10y", "dollar"];
 
 export function MarketsPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const requested = params.get("asset");
-  const asset: AssetId = ASSET_IDS.includes(requested as AssetId) ? (requested as AssetId) : "sp500";
+  const asset: ChartId = ASSET_IDS.includes(requested as ChartId) ? (requested as ChartId) : "sp500";
   const [summary, setSummary] = useState<WorldSummary | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
@@ -45,7 +45,7 @@ export function MarketsPage() {
             copy.set("asset", next);
             setParams(copy, { replace: true });
           }}
-          tapeSource={summary.marketSources?.[asset]}
+          tapeSource={asset === "oil" || asset === "yield10y" || asset === "dollar" ? "index" : summary.marketSources?.[asset]}
         />
       )}
       <p className="hint"><Link to={`/world/${id}`}>Back to the globe</Link></p>

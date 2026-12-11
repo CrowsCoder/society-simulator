@@ -5,6 +5,7 @@ import { GOVERNMENTS, JOB_BY_ID, MBTI_HOOK, MBTI_TYPES, REGION_NAMES, government
 import { makeConfig } from "./config.js";
 import { runEconomy } from "./economy.js";
 import { reloadLocalTape } from "./local-tape.js";
+import { applyInstitutionFiscal, blankRealm, ensureRealm, finishMarkets, mediaDriftScale, mediaProtestAdd, mediaVoteTilt, stampInstitutions, stepInstitutions } from "./institutions.js";
 import { blankFinance, updateFinance } from "./markets.js";
 import { attachNetworks, spreadBeliefs } from "./networks.js";
 import { familyName, personName } from "./names.js";
@@ -330,6 +331,7 @@ function blankState(config: SimConfig, agents: Agent[], rngState: number): SimSt
     courtBacklog: 0,
     markers: [],
     ai: blankAi(config.ai),
+    realm: blankRealm(config.institutions),
   };
 }
 
@@ -678,7 +680,8 @@ function society(state: SimState, rng: Rng, events: SimEvent[]): void {
       Math.max(0, yr - 58) * 0.45 -
       (job?.hazard ?? 0) * 8 -
       shockLevel(state, "pandemic") * (yr > 60 ? 16 : 7) -
-      state.foodShortage * 14;
+      state.foodShortage * 14 +
+      (state.realm?.healthNudge ?? 0);
     target = clamp(target, 8, 96);
     agent.health = clamp(agent.health + (target - agent.health) * 0.12, 1, 99);
   }
@@ -835,6 +838,7 @@ function politics(state: SimState, rng: Rng, events: SimEvent[]): void {
     const trust = state.ai?.trust ?? 60;
     state.protest = clamp(state.protest + state.ai.displacement * (1 - trust / 100) * 18, 0, 100);
   }
+  state.protest = clamp(state.protest + mediaProtestAdd(state.config.institutions), 0, 100);
   state.strike = state.protest > 22 ? clamp((state.protest - 22) / 380, 0, 0.08) : 0;
   const band = state.protest > 60 ? 3 : state.protest > 40 ? 2 : state.protest > 22 ? 1 : 0;
   if (band > state.lastProtestBand) {
@@ -955,6 +959,9 @@ function holdElection(state: SimState, rng: Rng, events: SimEvent[], sham: boole
     turnout++;
     let reformScore = -agent.economicLean * 0.75 - agent.socialLean * 0.28 + (70 - agent.loyalty) * 0.12;
     let orderScore = agent.economicLean * 0.65 + agent.socialLean * 0.55 + agent.loyalty * 0.04;
+    const tilt = mediaVoteTilt(agent, state.config.institutions);
+    reformScore += tilt.reform;
+    orderScore += tilt.order;
     if (agent.happiness < 46) {
       if (state.incumbent === "reform") orderScore += 22;
       else reformScore += 22;
@@ -968,7 +975,7 @@ function holdElection(state: SimState, rng: Rng, events: SimEvent[], sham: boole
   const changed = winner !== state.incumbent;
   state.incumbent = winner;
   if (state.config.allowPolicyDrift) {
-    const step = frequent ? 0.012 : 0.024;
+    const step = (frequent ? 0.012 : 0.024) * mediaDriftScale(state.config.institutions);
     if (winner === "reform") {
       state.drift.welfare += step;
       state.drift.healthcare += step * 0.8;
@@ -1251,8 +1258,13 @@ function finalize(state: SimState): void {
     bankSolvency: state.finance?.bankSolvency ?? 0.8,
     credit: state.finance?.credit ?? 0,
     moneyIndex: state.finance?.moneyIndex ?? 100,
+    oil: state.realm?.oil ?? 100,
+    yield10y: state.realm?.yield10y ?? 5.2,
+    dollar: state.realm?.dollar ?? 100,
+    institutions: state.macro.institutions,
   };
   updateFinance(state);
+  if (state.realm) stampInstitutions(state.macro, state.realm);
   state.prevRealGdpPc = pc;
   state.happinessMean = state.macro.happiness;
 }
@@ -1421,9 +1433,11 @@ export function step(state: SimState): SimEvent[] {
   refreshPolicy(state);
   stepAi(state);
   openShocks(state, rng, events);
-  demographics(state, rng, events);
-  runEconomy(state, rng, events);
-  society(state, rng, events);
+    demographics(state, rng, events);
+    stepInstitutions(state, events);
+    runEconomy(state, rng, events);
+    applyInstitutionFiscal(state);
+    society(state, rng, events);
   politics(state, rng, events);
   finalize(state);
   decayShocks(state, events);

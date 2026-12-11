@@ -1,3 +1,42 @@
+import type { InstitutionPoint, InstitutionsConfig, RealmState } from "./institutions.js";
+
+export type { InstitutionPoint, InstitutionsConfig, RealmState };
+
+/** Founding snapshot before a realm is stamped. Neutral levels, not a quote. */
+export const EMPTY_INSTITUTION_POINT: InstitutionPoint = {
+  coverage: 0.62,
+  waitMonths: 0,
+  healthSpend: 0,
+  oopShare: 0,
+  drugPrice: 100,
+  chronic: 0.12,
+  mental: 0.08,
+  addiction: 0.04,
+  uninsured: 0,
+  insurerReserves: 1,
+  underwriting: 0,
+  insurerIndex: 100,
+  medicalBankruptcies: 0,
+  payrollTax: 0,
+  trustFundYears: 0,
+  retireeShare: 0,
+  privateSaving: 0,
+  rentIndex: 100,
+  homePrice: 100,
+  mortgageRate: 0.06,
+  foreclosureRate: 0,
+  oil: 100,
+  food: 100,
+  yield10y: 5.2,
+  creditSpread: 1.1,
+  dollar: 100,
+  exports: 100,
+  trust: 0.6,
+  misinfo: 0.2,
+  warming: 0,
+  disasterDamage: 0,
+};
+
 export const SECTORS = [
   "agriculture",
   "extraction",
@@ -176,6 +215,8 @@ export interface SimConfig {
   financialSystem: boolean;
   /** Capability, adoption, and governance of AI. Zeros leave jobs and prices on the old path. */
   ai: AiConfig;
+  /** Healthcare, insurance, retirement, housing, energy, bonds, media, and climate. Neutral numbers leave the old path. */
+  institutions: InstitutionsConfig;
 }
 
 export interface JobDef {
@@ -361,6 +402,13 @@ export interface HistoryPoint {
   bankSolvency: number;
   credit: number;
   moneyIndex: number;
+  /** Simulated oil index. 100 is the calm start. Not a recorded quote. */
+  oil: number;
+  /** 10-year yield in percent. 4.2 means 4.2%. */
+  yield10y: number;
+  /** Trade-weighted dollar index. 100 is the calm start. */
+  dollar: number;
+  institutions: InstitutionPoint;
 }
 
 /** Where a starting price came from. Synthetic and index paths are not recorded quotes. */
@@ -504,6 +552,7 @@ export interface SimState {
   courtBacklog: number;
   markers: { tick: number; label: string }[];
   ai: AiState;
+  realm: RealmState;
 }
 
 export interface ReportGroup {

@@ -1,16 +1,17 @@
 import { BALANCE } from "./balance.js";
 import { GOVERNMENTS, MONTHS, governmentById, sectorRecord } from "./catalog.js";
 import { clamp, taxFromBands, years } from "./stats.js";
-import type {
-  Agent,
-  GovernmentId,
-  HistoryPoint,
-  IncomeTaxModel,
-  PolicyState,
-  SectorId,
-  ShockKind,
-  SimEvent,
-  SimState,
+import {
+  EMPTY_INSTITUTION_POINT,
+  type Agent,
+  type GovernmentId,
+  type HistoryPoint,
+  type IncomeTaxModel,
+  type PolicyState,
+  type SectorId,
+  type ShockKind,
+  type SimEvent,
+  type SimState,
 } from "./types.js";
 import { SECTORS } from "./types.js";
 
@@ -384,6 +385,10 @@ export function zeroHistory(government: GovernmentId): HistoryPoint {
     bankSolvency: 0.8,
     credit: 0,
     moneyIndex: 100,
+    oil: 100,
+    yield10y: 5.2,
+    dollar: 100,
+    institutions: { ...EMPTY_INSTITUTION_POINT },
   };
 }
 

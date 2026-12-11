@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { AssetId } from "@polity/engine/markets.ts";
+import type { ChartId } from "@polity/engine/markets.ts";
 import { controlWorld, getEvents, getHistory, getWorld, type HistoryPoint, type SimEvent, type WorldSummary } from "../api";
 import { LineChart, Slider } from "../components/Charts";
 import { Globe } from "../components/Globe";
@@ -16,13 +16,13 @@ const SPEEDS = [
   { id: 5, label: "Max" },
 ];
 
-const ASSET_IDS: AssetId[] = ["sp500", "nasdaq", "gold", "silver", "bitcoin"];
+const ASSET_IDS: ChartId[] = ["sp500", "nasdaq", "gold", "silver", "bitcoin", "oil", "yield10y", "dollar"];
 
 export function DashboardPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const requested = params.get("asset");
-  const asset: AssetId = ASSET_IDS.includes(requested as AssetId) ? (requested as AssetId) : "sp500";
+  const asset: ChartId = ASSET_IDS.includes(requested as ChartId) ? (requested as ChartId) : "sp500";
   const [summary, setSummary] = useState<WorldSummary | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
@@ -61,7 +61,7 @@ export function DashboardPage() {
 
   const take = (pick: (point: HistoryPoint) => number) => history.map(pick);
   const last = history[history.length - 1];
-  function pickAsset(next: AssetId) {
+  function pickAsset(next: ChartId) {
     const copy = new URLSearchParams(params);
     copy.set("asset", next);
     setParams(copy, { replace: true });
@@ -128,7 +128,7 @@ export function DashboardPage() {
           copy.set("asset", next);
           setParams(copy, { replace: true });
         }}
-        tapeSource={summary.marketSources?.[asset]}
+        tapeSource={asset === "oil" || asset === "yield10y" || asset === "dollar" ? "index" : summary.marketSources?.[asset]}
       />
       <AiConsole id={id} summary={summary} onChange={setSummary} />
       <div className="split">
@@ -158,6 +158,9 @@ export function DashboardPage() {
         <Tape label="Gold" id="gold" now={last?.gold} on={asset === "gold"} onPick={pickAsset} />
         <Tape label="Silver" id="silver" now={last?.silver} on={asset === "silver"} onPick={pickAsset} />
         <Tape label="Bitcoin" id="bitcoin" now={last?.bitcoin} on={asset === "bitcoin"} onPick={pickAsset} />
+        <Tape label="Oil" id="oil" now={last?.oil} on={asset === "oil"} onPick={pickAsset} />
+        <Tape label="10-year" id="yield10y" now={last?.yield10y} on={asset === "yield10y"} onPick={pickAsset} />
+        <Tape label="Dollar" id="dollar" now={last?.dollar} on={asset === "dollar"} onPick={pickAsset} />
       </section>
       <div className="speeds" style={{ marginTop: 10 }}>
         {(["pandemic", "drought", "war", "crash", "breakthrough", "ai_breakthrough", "ai_incident"] as const).map((kind) => (
@@ -203,7 +206,7 @@ function AiConsole({ id, summary, onChange }: { id: string; summary: WorldSummar
   );
 }
 
-function Tape({ label, id, now, on, onPick }: { label: string; id: AssetId; now?: number; on: boolean; onPick: (asset: AssetId) => void }) {
+function Tape({ label, id, now, on, onPick }: { label: string; id: ChartId; now?: number; on: boolean; onPick: (asset: ChartId) => void }) {
   return (
     <button type="button" className={on ? "on" : ""} onClick={() => onPick(id)}>
       <span>{label}</span>

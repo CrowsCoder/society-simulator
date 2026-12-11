@@ -89,6 +89,9 @@ export interface HistoryPoint {
   silver?: number;
   bitcoin?: number;
   policyRate?: number;
+  oil?: number;
+  yield10y?: number;
+  dollar?: number;
 }
 
 export interface SimEvent {

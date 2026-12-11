@@ -1,10 +1,24 @@
 import { aiMarketTilt } from "./ai.js";
+import { finishMarkets, rememberEquityReturn } from "./institutions.js";
 import tape from "../data/markets.json" with { type: "json" };
 import { hash01 } from "./stats.js";
 import type { HistoryPoint, SimState, TapeSource } from "./types.js";
 import { scenarioById, addMonths } from "./scenarios.js";
 
 export type AssetId = "sp500" | "nasdaq" | "gold" | "silver" | "bitcoin";
+/** Chart series that are simulated indexes, not part of the five-asset return. */
+export type ChartId = AssetId | "oil" | "yield10y" | "dollar";
+
+export const CHARTS: { id: ChartId; label: string }[] = [
+  { id: "sp500", label: "S&P 500" },
+  { id: "nasdaq", label: "NASDAQ" },
+  { id: "gold", label: "Gold" },
+  { id: "silver", label: "Silver" },
+  { id: "bitcoin", label: "Bitcoin" },
+  { id: "oil", label: "Oil" },
+  { id: "yield10y", label: "10-year yield" },
+  { id: "dollar", label: "Dollar" },
+];
 
 export const ASSETS: { id: AssetId; label: string }[] = [
   { id: "sp500", label: "S&P 500" },
@@ -121,20 +135,26 @@ export interface Candle {
 /** Weekly bars inside each simulated month. The month still opens on the previous close and closes on the simulated print. */
 export const BARS_PER_MONTH = 4;
 
-const WEEKLY_SIGMA: Record<AssetId, number> = {
+const WEEKLY_SIGMA: Record<ChartId, number> = {
   sp500: 0.028,
   nasdaq: 0.038,
   gold: 0.032,
   silver: 0.05,
   bitcoin: 0.095,
+  oil: 0.04,
+  yield10y: 0.012,
+  dollar: 0.012,
 };
 
-const ASSET_SALT: Record<AssetId, number> = {
+const ASSET_SALT: Record<ChartId, number> = {
   sp500: 11,
   nasdaq: 23,
   gold: 37,
   silver: 41,
   bitcoin: 53,
+  oil: 67,
+  yield10y: 71,
+  dollar: 73,
 };
 
 function unit(seed: number, tick: number, bar: number, salt: number): number {
@@ -164,7 +184,7 @@ function barDate(startDate: string, tick: number, bar: number): string {
  */
 export function buildCandles(input: {
   seed: number;
-  asset: AssetId;
+  asset: ChartId;
   startDate: string;
   points: { tick: number; close: number; policyRate?: number }[];
   barsPerMonth?: number;
@@ -278,6 +298,12 @@ export interface ReturnInput {
   valuationGap?: number;
   valuationGapNasdaq?: number;
   valuationGapGold?: number;
+  /** Monthly fractional change in the oil index. Omitted means zero. */
+  oilChange?: number;
+  /** Underwriting result versus a calm loss ratio. Negative is a claims spike. Omitted means zero. */
+  underwriting?: number;
+  /** Extra risk from misinformation and low trust. Omitted means zero. */
+  trustRisk?: number;
 }
 
 /**
@@ -301,6 +327,9 @@ export function assetReturns(input: ReturnInput): Quote {
   const debase = input.inflationAnnual > 0.25 ? (input.inflationAnnual - 0.25) * 0.25 : 0;
   const gap = clampGap(input.valuationGap ?? 0);
   const real = input.policyRate - input.inflationAnnual;
+  const oilMove = input.oilChange ?? 0;
+  const uw = input.underwriting ?? 0;
+  const trustRisk = input.trustRisk ?? 0;
 
   const sp =
     0.0025 +
@@ -318,7 +347,10 @@ export function assetReturns(input: ReturnInput): Quote {
     regime * 0.045 -
     gap * 0.06 +
     debase * 0.35 -
-    scare * 0.012 +
+    scare * 0.012 -
+    oilMove * 0.08 +
+    uw * 0.006 -
+    trustRisk * 0.012 +
     input.noise * 0.008;
 
   const nasdaq =
@@ -343,6 +375,8 @@ export function assetReturns(input: ReturnInput): Quote {
     scare * 0.02 -
     Math.max(-0.03, Math.min(0.03, (real - 0.01) * 0.12)) -
     clampGap(input.valuationGapGold ?? 0) * 0.04 +
+    oilMove * 0.04 +
+    trustRisk * 0.008 +
     input.noise * 0.005;
 
   const silver = gold * 0.58 + sp * 0.42 + input.noise * 0.006;
@@ -432,6 +466,7 @@ export function updateFinance(state: SimState): void {
       return Math.max(-0.6, Math.min(0.6, raw));
     };
     const anchors = finance.anchors;
+    const extras = finishMarkets(state);
     const returns = assetReturns({
       inflationAnnual: state.macro.inflationAnnual,
       gdpGrowthMonthly: gdpGrowth,
@@ -452,12 +487,16 @@ export function updateFinance(state: SimState): void {
       valuationGap: gapOf(finance.markets.sp500, anchors.sp500, fairEquity),
       valuationGapNasdaq: gapOf(finance.markets.nasdaq, anchors.nasdaq, fairEquity * (1 + Math.max(0, (state.ai?.productivity ?? 1) - 1) * 0.4)),
       valuationGapGold: gapOf(finance.markets.gold, anchors.gold, fairGold),
+      oilChange: extras.oilChange,
+      underwriting: extras.underwriting,
+      trustRisk: extras.trustRisk,
       ...aiMarketTilt(state),
     });
     for (const asset of ASSETS) {
       const next = finance.markets[asset.id] * (1 + returns[asset.id]);
       finance.markets[asset.id] = next > 0.01 ? next : 0.01;
     }
+    rememberEquityReturn(state, returns.sp500);
   }
   if (finance.crashMonths > 0) finance.crashMonths -= 1;
   state.courtBacklog = (state.courtBacklog ?? 0) * (0.92 - state.policy.policing * 0.05) + state.monthCrimes * (1.3 - state.policy.policing);

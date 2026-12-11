@@ -1,5 +1,6 @@
 import { aiDividend, aiProfitTilt, aiTaxExtra, productivityFactor, slotFactor, wageFactor } from "./ai.js";
 import { BALANCE } from "./balance.js";
+import { pricePassThrough } from "./institutions.js";
 import { JOBS, JOB_BY_ID, MBTI_HOOK, SECTOR_LABELS, governmentById, sectorRecord } from "./catalog.js";
 import { clamp, hash01, median } from "./stats.js";
 import type { Agent, Firm, JobDef, SectorId, SimEvent, SimState } from "./types.js";
@@ -451,7 +452,7 @@ function updatePrices(state: SimState): void {
   let raw = 0;
   for (const sector of SECTORS) raw += basket[sector] * state.prices[sector];
   const years = state.tick / 12;
-  const target = Math.max(0.4, state.priceLevel * Math.pow(1.016, years));
+  const target = Math.max(0.4, state.priceLevel * Math.pow(1.016, years) * pricePassThrough(state));
   if (raw > 0) {
     const rescale = target / raw;
     for (const sector of SECTORS) state.prices[sector] = clamp(state.prices[sector] * rescale, 0.2, 8);

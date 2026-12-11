@@ -7,6 +7,7 @@ import { SCENARIOS, configForScenario } from "@polity/engine/scenarios.ts";
 import type { EconomyModel, GeographyKind, GovernmentId, IncomeTaxModel, SimConfig } from "@polity/engine/types.ts";
 import { createWorld } from "../api";
 import { Slider } from "../components/Charts";
+import { InstitutionsForm } from "../components/InstitutionsForm";
 
 const emptyEvents = { pandemics: true, disasters: true, wars: true, booms: true, recessions: true, intensity: 0.55 };
 
@@ -249,6 +250,8 @@ export function SetupPage() {
               ))}
             </div>
           </section>
+
+          <InstitutionsForm value={config.institutions} onChange={(institutions) => patch({ institutions })} />
 
           <section className="panel">
             <h2>What these rules will actually do</h2>

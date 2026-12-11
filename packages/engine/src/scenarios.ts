@@ -204,6 +204,28 @@ export function configForScenario(id: string, seed = 200801): SimConfig {
     base.taxation.corporateRate = 0.21;
     base.technology = 0.8;
   }
+  if (scenario.id === "stagflation-1973") {
+    base.institutions.energy.supplyShock = 0.92;
+    base.institutions.energy.foodShock = 0.45;
+    base.institutions.energy.oilCpiWeight = 0.48;
+    base.institutions.energy.foodCpiWeight = 0.1;
+    base.institutions.bonds.inflationBeta = 0.25;
+  }
+  if (scenario.id === "gfc-2008") {
+    base.institutions.housing.bubble = 0.74;
+    base.institutions.housing.standards = 0.32;
+    base.institutions.housing.ltv = 0.98;
+    base.institutions.housing.construction = 1.15;
+    base.institutions.insurance.propertyTakeup = 0.55;
+    base.institutions.insurance.healthTakeup = 0.85;
+  }
+  if (scenario.id === "covid-2020") {
+    base.institutions.healthcare.system = "employer";
+    base.institutions.healthcare.coverage = 0.91;
+    base.institutions.healthcare.capacity = 0.86;
+    base.institutions.healthcare.workforce = 0.8;
+    base.institutions.insurance.healthTakeup = 0.91;
+  }
   if (scenario.id === "hyperinflation-1923") {
     base.government = "parliamentary_democracy";
     base.economy = "mixed";

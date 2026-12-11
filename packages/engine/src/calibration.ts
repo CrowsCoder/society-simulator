@@ -1,4 +1,5 @@
 import { makeConfig, type ConfigPatch } from "./config.js";
+import { institutionsFor } from "./institutions.js";
 import type { SimConfig } from "./types.js";
 
 export interface AgeBand {
@@ -145,6 +146,7 @@ function preset(id: string, patch: ConfigPatch): SimConfig {
     financialSystem: true,
   });
   config.calibrationId = id;
+  config.institutions = institutionsFor(id);
   return config;
 }
 

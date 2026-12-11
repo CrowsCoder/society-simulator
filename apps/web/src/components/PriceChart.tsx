@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ASSETS, actualQuote, buildCandles, type AssetId, type Candle } from "@polity/engine/markets.ts";
+import { CHARTS, actualQuote, buildCandles, type ChartId, type Candle } from "@polity/engine/markets.ts";
 import type { HistoryPoint, SimEvent } from "../api";
 
 const MARKERS = new Set(["pandemic", "disaster", "war", "boom", "recession", "policy", "austerity", "default", "revolution", "ai_breakthrough", "ai_incident"]);
@@ -25,8 +25,8 @@ export function PriceChart({
   seed: number;
   startDate: string;
   mode: string;
-  asset: AssetId;
-  onAsset: (asset: AssetId) => void;
+  asset: ChartId;
+  onAsset: (asset: ChartId) => void;
   tapeSource?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -72,7 +72,7 @@ export function PriceChart({
     return candles.map((candle) => {
       if (candle.bar !== 3) return null;
       const month = candle.date.slice(0, 7);
-      const bundled = actualQuote(month)[asset];
+      const bundled = asset === "oil" || asset === "yield10y" || asset === "dollar" ? null : actualQuote(month)[asset];
       if (typeof bundled === "number" && bundled > 0) return bundled;
       if (asset === "nasdaq" || asset === "bitcoin") {
         const extra = localTape[month]?.[asset];
@@ -272,7 +272,7 @@ export function PriceChart({
   const hoveredPrev = hover != null && hover > 0 ? candles[hover - 1] : undefined;
   const hoveredChange = hovered && hoveredPrev ? hovered.close / hoveredPrev.close - 1 : 0;
   const tipLeft = hover == null ? 0 : PAD_L + ((width - PAD_L - PAD_R) / Math.max(1, candles.length)) * hover;
-  const assetLabel = ASSETS.find((item) => item.id === asset)?.label ?? asset;
+  const assetLabel = CHARTS.find((item) => item.id === asset)?.label ?? asset;
   const hasRecorded = recorded.some((value) => value != null);
   const tapeNote = tapeCaption(tapeSource, asset, hasRecorded);
 
@@ -280,7 +280,7 @@ export function PriceChart({
     <section className="panel price-panel">
       <div className="price-head">
         <div className="segment" role="tablist" aria-label="Market">
-          {ASSETS.map((item) => (
+          {CHARTS.map((item) => (
             <button key={item.id} type="button" role="tab" aria-selected={item.id === asset} className={item.id === asset ? "on" : ""} onClick={() => onAsset(item.id)}>
               {item.label}
             </button>
@@ -332,7 +332,10 @@ export function PriceChart({
   );
 }
 
-function tapeCaption(source: string | undefined, asset: AssetId, hasRecorded: boolean): string | null {
+function tapeCaption(source: string | undefined, asset: ChartId, hasRecorded: boolean): string | null {
+  if (asset === "oil") return "Simulated oil index, 100 in a calm month. Not a recorded quote.";
+  if (asset === "yield10y") return "Simulated 10-year yield, in percent. Policy rate plus term premium, inflation risk, and fiscal risk. Not a recorded quote.";
+  if (asset === "dollar") return "Simulated trade-weighted dollar, 100 at the start. Not a recorded quote.";
   if (source === "index") return "Sandbox index, 100 at the start. Not a market quote.";
   if (source === "synthetic" || ((asset === "nasdaq" || asset === "bitcoin") && !hasRecorded && source !== "local")) {
     return "Synthetic path. This market is not in the bundled tape. npm run fetch-data downloads NASDAQ and Bitcoin onto this machine only.";

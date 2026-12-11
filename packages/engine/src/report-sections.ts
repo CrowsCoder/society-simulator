@@ -1,5 +1,6 @@
 import { ASSETS } from "./markets.js";
-import type { HistoryPoint, ReportMetric, ReportSection, SimEvent, SimState } from "./types.js";
+import type { HistoryPoint, InstitutionPoint, ReportMetric, ReportSection, SimEvent, SimState } from "./types.js";
+import { EMPTY_INSTITUTION_POINT } from "./types.js";
 
 function n(value: number, digits = 1): string {
   if (!Number.isFinite(value)) return "n/a";
@@ -255,6 +256,8 @@ export function buildSections(
     narrative: `${marketBits.join(" ")} ${driver}`,
   });
 
+  sections.push(...institutionSections(start, end, history));
+
   sections.push({
     id: "shocks",
     title: "Shocks and events",
@@ -321,4 +324,114 @@ export function buildSections(
   });
 
   return sections;
+}
+
+function bag(point: HistoryPoint): InstitutionPoint {
+  return point.institutions ?? EMPTY_INSTITUTION_POINT;
+}
+
+function institutionSections(start: HistoryPoint, end: HistoryPoint, history: HistoryPoint[]): ReportSection[] {
+  const a = bag(start);
+  const b = bag(end);
+  const healthLine = `${moved("Coverage", a.coverage, b.coverage, "rate")} ${moved("Medical spending", a.healthSpend, b.healthSpend, "rate")} ${moved("Out-of-pocket share", a.oopShare, b.oopShare, "rate")} ${moved("Wait", a.waitMonths, b.waitMonths, "points")} Drug prices went from ${n(a.drugPrice, 0)} to ${n(b.drugPrice, 0)}. Chronic illness was ${n(b.chronic * 100, 1)}% at the close, mental illness ${n(b.mental * 100, 1)}%, and addiction ${n(b.addiction * 100, 1)}%.`;
+  const insureLine = `${moved("Uninsured", a.uninsured, b.uninsured, "rate")} ${moved("Insurer reserves", a.insurerReserves, b.insurerReserves, "number")} ${moved("Underwriting result", a.underwriting, b.underwriting, "rate")} ${moved("Insurer index", a.insurerIndex, b.insurerIndex, "number")} Medical-debt bankruptcies went from ${n(a.medicalBankruptcies, 0)} to ${n(b.medicalBankruptcies, 0)}.`;
+  const retireLine = `${moved("Retiree share", a.retireeShare, b.retireeShare, "rate")} ${moved("Payroll tax", a.payrollTax, b.payrollTax, "rate")} ${moved("Trust fund", a.trustFundYears, b.trustFundYears, "points")} Private retirement balances, counted inside household wealth, went from ${n(a.privateSaving, 0)} to ${n(b.privateSaving, 0)}.`;
+  const houseLine = `${moved("Home prices", a.homePrice, b.homePrice, "number")} ${moved("Rent index", a.rentIndex, b.rentIndex, "number")} ${moved("Mortgage rate", a.mortgageRate, b.mortgageRate, "rate")} ${moved("Foreclosure rate", a.foreclosureRate, b.foreclosureRate, "rate")}`;
+  const energyLine = `${moved("Oil", a.oil, b.oil, "number")} ${moved("Food", a.food, b.food, "number")} Both are indexes, 100 at a calm start, not recorded quotes.`;
+  const bondLine = `${moved("10-year yield", a.yield10y, b.yield10y, "points")} ${moved("Credit spread", a.creditSpread, b.creditSpread, "points")} ${moved("Dollar", a.dollar, b.dollar, "number")} ${moved("Exports index", a.exports, b.exports, "number")} The yield and the spread are in percentage points. The dollar and exports are indexes.`;
+  const mediaLine = `${moved("Institutional trust", a.trust, b.trust, "rate")} ${moved("Misinformation", a.misinfo, b.misinfo, "rate")}`;
+  const climateLine = `${moved("Warming setting", a.warming, b.warming, "points")} ${moved("Disaster damage", a.disasterDamage, b.disasterDamage, "points")}`;
+  return [
+    {
+      id: "healthcare",
+      title: "Healthcare",
+      metrics: [
+        metric("Coverage", a.coverage, b.coverage, "rate"),
+        metric("Medical spending / GDP", a.healthSpend, b.healthSpend, "rate"),
+        metric("Out-of-pocket share", a.oopShare, b.oopShare, "rate"),
+        metric("Wait, months", a.waitMonths, b.waitMonths, "points"),
+        metric("Drug price index", a.drugPrice, b.drugPrice, "number"),
+      ],
+      series: { name: "Wait, months", values: seriesOf(history, (point) => bag(point).waitMonths) },
+      narrative: healthLine,
+    },
+    {
+      id: "insurance",
+      title: "Insurance",
+      metrics: [
+        metric("Uninsured", a.uninsured, b.uninsured, "rate"),
+        metric("Reserves", a.insurerReserves, b.insurerReserves, "number"),
+        metric("Underwriting", a.underwriting, b.underwriting, "rate"),
+        metric("Insurer index", a.insurerIndex, b.insurerIndex, "number"),
+        metric("Medical bankruptcies", a.medicalBankruptcies, b.medicalBankruptcies, "number"),
+      ],
+      series: { name: "Insurer index", values: seriesOf(history, (point) => bag(point).insurerIndex) },
+      narrative: insureLine,
+    },
+    {
+      id: "retirement",
+      title: "Retirement",
+      metrics: [
+        metric("Retiree share", a.retireeShare, b.retireeShare, "rate"),
+        metric("Payroll tax", a.payrollTax, b.payrollTax, "rate"),
+        metric("Trust fund, years", a.trustFundYears, b.trustFundYears, "points"),
+        metric("Private balances", a.privateSaving, b.privateSaving, "number"),
+      ],
+      series: { name: "Trust fund, years", values: seriesOf(history, (point) => bag(point).trustFundYears) },
+      narrative: retireLine,
+    },
+    {
+      id: "housing",
+      title: "Housing",
+      metrics: [
+        metric("Home price index", a.homePrice, b.homePrice, "number"),
+        metric("Rent index", a.rentIndex, b.rentIndex, "number"),
+        metric("Mortgage rate", a.mortgageRate, b.mortgageRate, "rate"),
+        metric("Foreclosure rate", a.foreclosureRate, b.foreclosureRate, "rate"),
+      ],
+      series: { name: "Home prices", values: seriesOf(history, (point) => bag(point).homePrice) },
+      narrative: houseLine,
+    },
+    {
+      id: "energy",
+      title: "Energy and commodities",
+      metrics: [
+        metric("Oil index", a.oil, b.oil, "number"),
+        metric("Food index", a.food, b.food, "number"),
+      ],
+      series: { name: "Oil", values: seriesOf(history, (point) => bag(point).oil) },
+      narrative: energyLine,
+    },
+    {
+      id: "bonds",
+      title: "Bonds, credit, and the dollar",
+      metrics: [
+        metric("10-year yield, %", a.yield10y, b.yield10y, "points"),
+        metric("Credit spread, %", a.creditSpread, b.creditSpread, "points"),
+        metric("Dollar index", a.dollar, b.dollar, "number"),
+        metric("Exports index", a.exports, b.exports, "number"),
+      ],
+      series: { name: "10-year yield", values: seriesOf(history, (point) => bag(point).yield10y) },
+      narrative: bondLine,
+    },
+    {
+      id: "media",
+      title: "Information and trust",
+      metrics: [
+        metric("Trust", a.trust, b.trust, "rate"),
+        metric("Misinformation", a.misinfo, b.misinfo, "rate"),
+      ],
+      narrative: mediaLine,
+    },
+    {
+      id: "climate",
+      title: "Climate",
+      metrics: [
+        metric("Warming, °C", a.warming, b.warming, "points"),
+        metric("Disaster damage", a.disasterDamage, b.disasterDamage, "points"),
+      ],
+      series: { name: "Disaster damage", values: seriesOf(history, (point) => bag(point).disasterDamage) },
+      narrative: climateLine,
+    },
+  ];
 }

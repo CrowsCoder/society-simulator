@@ -1,5 +1,6 @@
 import { defaultAi } from "./ai.js";
 import { governmentById } from "./catalog.js";
+import { cleanInstitutions, defaultInstitutions } from "./institutions.js";
 import { normalizeSeed } from "./rng.js";
 import { clamp } from "./stats.js";
 import type {
@@ -9,6 +10,7 @@ import type {
   GovernmentId,
   IncomeTaxModel,
   AiConfig,
+  InstitutionsConfig,
   PolicyConfig,
   ResourceConfig,
   ScriptedEvent,
@@ -105,6 +107,7 @@ export function defaultConfig(): SimConfig {
     households: false,
     financialSystem: true,
     ai: defaultAi(),
+    institutions: defaultInstitutions(),
   };
 }
 
@@ -206,6 +209,7 @@ export function sanitizeConfig(input: unknown): SimConfig {
     households: bool(src.households, d.households),
     financialSystem: bool(src.financialSystem, d.financialSystem),
     ai: cleanAi(src.ai, d.ai),
+    institutions: cleanInstitutions(src.institutions, d.institutions),
   };
 }
 
@@ -255,6 +259,7 @@ export interface ConfigPatch {
   households?: boolean;
   financialSystem?: boolean;
   ai?: Partial<AiConfig>;
+  institutions?: InstitutionsConfig;
 }
 
 export function makeConfig(patch: ConfigPatch = {}): SimConfig {
@@ -267,6 +272,7 @@ export function makeConfig(patch: ConfigPatch = {}): SimConfig {
     resources: { ...d.resources, ...patch.resources },
     events: { ...d.events, ...patch.events },
     scriptedEvents: patch.scriptedEvents ?? [],
+    institutions: patch.institutions ?? d.institutions,
   });
 }
 
