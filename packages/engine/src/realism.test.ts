@@ -3,8 +3,9 @@ import { describe, it } from "node:test";
 import { COUNTRY_PRESETS, ageMonthsFromProfile, calibrationById } from "./calibration.js";
 import { runMonteCarlo, sensitivity } from "./ensemble.js";
 import { applyLivePolicy, injectShock } from "./live.js";
+import { makeConfig } from "./config.js";
 import { createWorld, run, step } from "./model.js";
-import { actualQuote, assetReturns, buildCandles, historicalQuote, levelAt } from "./markets.js";
+import { actualQuote, assetReturns, buildCandles, historicalQuote, levelAt, type ReturnInput } from "./markets.js";
 import { configForScenario } from "./scenarios.js";
 import { scoreBacktest } from "./markets.js";
 
@@ -92,6 +93,105 @@ describe("markets and history", () => {
     });
     assert.equal(flat.at(-1)!.close, 100);
     assert.ok(flat.some((candle) => candle.high > 100 && candle.low < 100));
+  });
+});
+
+function calm(patch: Partial<ReturnInput> = {}): ReturnInput {
+  return {
+    inflationAnnual: 0.02,
+    gdpGrowthMonthly: 0.002,
+    unemployment: 0.05,
+    policyRate: 0.04,
+    risk: 0.1,
+    moneyGrowth: 0.002,
+    noise: 0,
+    bankSolvency: 0.85,
+    stability: 65,
+    aiProductivity: 1,
+    ...patch,
+  };
+}
+
+describe("market sensitivities", () => {
+  it("cuts equities on a rate hike, NASDAQ more than the S&P, and gold via real yields", () => {
+    const base = assetReturns(calm());
+    const hike = assetReturns(calm({ policyRate: 0.05, policyRateChange: 0.01 }));
+    const sp = hike.sp500 - base.sp500;
+    const nasdaq = hike.nasdaq - base.nasdaq;
+    const gold = hike.gold - base.gold;
+    assert.ok(sp < -0.03 && sp > -0.08, `sp ${sp}`);
+    assert.ok(nasdaq < sp - 0.015, `nasdaq ${nasdaq} sp ${sp}`);
+    assert.ok(gold < -0.02 && gold > -0.08, `gold ${gold}`);
+  });
+
+  it("lifts gold on an inflation surprise and supports risk assets when liquidity rises", () => {
+    const base = assetReturns(calm());
+    const prices = assetReturns(calm({ inflationSurprise: 0.01 }));
+    assert.ok(prices.gold - base.gold > 0.02 && prices.gold - base.gold < 0.06, `gold ${prices.gold - base.gold}`);
+    assert.ok(prices.sp500 - base.sp500 < prices.gold - base.gold);
+    const easy = assetReturns(calm({ moneyGrowth: 0.022 }));
+    assert.ok(easy.bitcoin - base.bitcoin > 0.03, `btc ${easy.bitcoin - base.bitcoin}`);
+    assert.ok(easy.sp500 > base.sp500);
+    assert.ok(easy.nasdaq - base.nasdaq > easy.sp500 - base.sp500);
+  });
+
+  it("draws equities down when unemployment rises, and bids gold when banks are weak", () => {
+    const base = assetReturns(calm());
+    const jobs = assetReturns(calm({ unemployment: 0.06, unemploymentChange: 0.01 }));
+    assert.ok(jobs.sp500 - base.sp500 < -0.03 && jobs.sp500 - base.sp500 > -0.08, `sp ${jobs.sp500 - base.sp500}`);
+    assert.ok(jobs.gold > jobs.sp500);
+    const banks = assetReturns(calm({ bankSolvency: 0.55 }));
+    assert.ok(banks.sp500 < base.sp500);
+    assert.ok(banks.gold > base.gold);
+    assert.ok(banks.gold - base.gold > 0.01 && banks.gold - base.gold < 0.06);
+  });
+
+  it("lets a tax cut and AI productivity help earnings, with NASDAQ taking more of the AI gain", () => {
+    const base = assetReturns(calm());
+    const cut = assetReturns(calm({ corporateTaxChange: -0.1 }));
+    const lift = cut.sp500 - base.sp500;
+    assert.ok(lift > 0.01 && lift < 0.04, `tax ${lift}`);
+    const ai = assetReturns(calm({ aiProductivity: 1.2 }));
+    assert.ok(ai.nasdaq - ai.sp500 > base.nasdaq - base.sp500);
+    assert.ok(ai.nasdaq > base.nasdaq);
+  });
+
+  it("charges a risk premium for a regime break and reprices nominal assets and gold in a debasement", () => {
+    const base = assetReturns(calm());
+    const coup = assetReturns(calm({ regimeBreak: 1, stability: 30 }));
+    assert.ok(coup.sp500 - base.sp500 < -0.03, `sp ${coup.sp500 - base.sp500}`);
+    assert.ok(coup.gold > base.gold);
+    const print = assetReturns(calm({ inflationAnnual: 0.5, moneyGrowth: 0.2 }));
+    assert.ok(print.gold - base.gold > 0.05);
+    assert.ok(print.sp500 > base.sp500);
+  });
+
+  it("lifts the S&P after a corporate tax cut when the seed is the same", () => {
+    const config = makeConfig({
+      population: 70,
+      years: 2,
+      seed: 5,
+      events: { pandemics: false, disasters: false, wars: false, booms: false, recessions: false, intensity: 0 },
+    });
+    const left = createWorld(config);
+    const right = createWorld(structuredClone(config));
+    step(left);
+    step(right);
+    right.config.taxation.corporateRate = Math.max(0, right.config.taxation.corporateRate - 0.1);
+    right.policy.corporateRate = right.config.taxation.corporateRate;
+    step(left);
+    step(right);
+    assert.ok(right.macro.sp500 > left.macro.sp500, `${right.macro.sp500} vs ${left.macro.sp500}`);
+  });
+
+  it("makes silver move with both gold and industrial equities", () => {
+    const base = assetReturns(calm());
+    const real = assetReturns(calm({ policyRate: 0.05, policyRateChange: 0.01 }));
+    assert.ok(base.silver - real.silver > 0, "a real-rate rise should lower silver");
+    const boom = assetReturns(calm({ gdpGrowthMonthly: 0.02, earningsGrowth: 0.02 }));
+    assert.ok(boom.silver - base.silver > boom.gold - base.gold, "an industrial boom should lift silver more than gold");
+    const scare = assetReturns(calm({ inflationSurprise: 0.01 }));
+    assert.ok(scare.silver - base.silver > 0 && scare.silver - base.silver < scare.gold - base.gold);
   });
 });
 

@@ -651,12 +651,12 @@ export function previewBrief(config: SimConfig): BriefNote[] {
   if (!cfg.openEnded) {
     notes.push({
       tone: "info",
-      text: `The book closes after ${cfg.years} years and writes a briefing. Leave it open-ended if you want a society that keeps living until you pause it.`,
+      text: `The book closes after ${cfg.years} years and writes a report. Leave it open-ended if you want a society that keeps living until you pause it.`,
     });
   } else {
     notes.push({
       tone: "info",
-      text: "This run stays alive after you leave the page. Pause it, speed it up, or write an interim briefing whenever you want.",
+      text: "This run stays alive after you leave the page. Pause it, speed it up, or write an interim report whenever you want.",
     });
   }
   return notes;

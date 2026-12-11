@@ -35,7 +35,7 @@ export function LibraryPage() {
             <p className="num">{num(world.population)} people · Gini {world.gini.toFixed(2)} · {pct(world.unemployment)} unemployed</p>
             <div className="speeds">
               <Link className="ghost" to={`/world/${world.id}`}>Open</Link>
-              <Link className="ghost" to={`/world/${world.id}/report`}>Briefing</Link>
+              <Link className="ghost" to={`/world/${world.id}/report`}>Report</Link>
               <button className="ghost" type="button" onClick={() => toggle(world.id)}>{picked.includes(world.id) ? "Selected" : "Select"}</button>
               <button className="ghost" type="button" onClick={() => void deleteWorld(world.id).then(refresh)}>Delete</button>
             </div>

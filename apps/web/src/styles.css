@@ -359,5 +359,7 @@ tr.click:hover td { background: rgba(0, 212, 255, 0.06); cursor: pointer; }
 
 @media print {
   .nav, .go-bar, .speeds, .noprint, .ticker { display: none !important; }
-  body, .panel { background: white; color: black; }
+  body, .panel, .report-doc { background: white; color: black; }
+  .report-doc .panel { break-inside: avoid; box-shadow: none; }
+  .report-doc h1 { font-size: 28px; }
 }

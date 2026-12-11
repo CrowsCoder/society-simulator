@@ -381,6 +381,9 @@ export function zeroHistory(government: GovernmentId): HistoryPoint {
     aiTrust: 62,
     aiDisplacement: 0,
     aiProductivity: 1,
+    bankSolvency: 0.8,
+    credit: 0,
+    moneyIndex: 100,
   };
 }
 

@@ -47,6 +47,12 @@ interface WorldRecord {
   nextAt: number;
   dirty: boolean;
   forecast?: unknown;
+  reportEnsemble?: {
+    seeds: number;
+    months: number;
+    population: number;
+    rows: { metric: string; p10: number; p50: number; p90: number }[];
+  };
 }
 
 const worlds = new Map<string, WorldRecord>();
@@ -236,6 +242,45 @@ function send(res: ServerResponse, status: number, body: unknown, type = "applic
   res.end(payload);
 }
 
+function reportFor(world: WorldRecord, url: URL) {
+  const fromRaw = url.searchParams.get("from");
+  const toRaw = url.searchParams.get("to");
+  const fromTick = fromRaw == null ? undefined : Number(fromRaw);
+  const toTick = toRaw == null ? undefined : Number(toRaw);
+  let monteCarlo: NonNullable<WorldRecord["reportEnsemble"]> | null = null;
+  if (world.state.config.mode !== "backtest") {
+    if (!world.reportEnsemble) {
+      const fan = runMonteCarlo(world.state.config, { seeds: 6, months: 12 });
+      world.reportEnsemble = {
+        seeds: fan.seeds.length,
+        months: fan.months,
+        population: fan.population,
+        rows: fan.end,
+      };
+    }
+    monteCarlo = world.reportEnsemble;
+  }
+  return buildReport(world.state, world.history, world.events, {
+    fromTick: Number.isFinite(fromTick) ? fromTick : undefined,
+    toTick: Number.isFinite(toTick) ? toTick : undefined,
+    monteCarlo: monteCarlo ?? null,
+  });
+}
+
+function reportHtml(report: ReturnType<typeof buildReport>): string {
+  const esc = (value: string) => value.replace(/[&<>]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] ?? char);
+  const sections = report.sections
+    .map((section) => {
+      const rows = section.metrics
+        .map((row) => `<tr><td>${esc(row.label)}</td><td>${row.start}</td><td>${row.end}</td></tr>`)
+        .join("");
+      const table = rows ? `<table><thead><tr><th>Measure</th><th>Start</th><th>End</th></tr></thead><tbody>${rows}</tbody></table>` : "";
+      return `<section><h2>${esc(section.title)}</h2><p>${esc(section.narrative)}</p>${table}</section>`;
+    })
+    .join("");
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(report.title)}</title><style>body{font:16px Georgia,serif;max-width:760px;margin:40px auto;color:#111;line-height:1.45}table{border-collapse:collapse;width:100%;margin:8px 0 16px}td,th{border-bottom:1px solid #ccc;text-align:left;padding:4px 6px}h1{font-size:32px}</style></head><body><h1>${esc(report.society)}</h1><p><strong>${esc(report.verdict)}</strong></p><p>${esc(report.summary)}</p>${sections}</body></html>`;
+}
+
 function mosaic(state: SimState) {
   const alive = state.agents.filter((agent) => agent.alive);
   const stride = Math.max(1, Math.ceil(alive.length / 720));
@@ -399,7 +444,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     if (rest === "/events" && req.method === "GET") {
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? 80)));
-      send(res, 200, { events: world.events.slice(-limit) });
+      const merged = [...world.events];
+      const seen = new Set(merged.map((event) => event.id));
+      for (const event of world.state.recentEvents) {
+        if (!seen.has(event.id)) merged.push(event);
+      }
+      merged.sort((a, b) => a.tick - b.tick || a.id - b.id);
+      send(res, 200, { events: merged.slice(-limit) });
       return;
     }
     if (rest === "/mosaic" && req.method === "GET") {
@@ -471,12 +522,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return;
     }
     if (rest === "/report" && req.method === "GET") {
-      send(res, 200, buildReport(world.state, world.history, world.events));
+      send(res, 200, reportFor(world, url));
       return;
     }
     if (rest === "/report.md" && req.method === "GET") {
-      const markdown = reportToMarkdown(buildReport(world.state, world.history, world.events));
+      const markdown = reportToMarkdown(reportFor(world, url));
       send(res, 200, markdown, "text/markdown; charset=utf-8");
+      return;
+    }
+    if (rest === "/report.html" && req.method === "GET") {
+      send(res, 200, reportHtml(reportFor(world, url)), "text/html; charset=utf-8");
       return;
     }
   }

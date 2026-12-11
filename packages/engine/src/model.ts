@@ -1248,6 +1248,9 @@ function finalize(state: SimState): void {
     aiTrust: state.ai?.trust ?? 62,
     aiDisplacement: state.ai?.displacement ?? 0,
     aiProductivity: state.ai?.productivity ?? 1,
+    bankSolvency: state.finance?.bankSolvency ?? 0.8,
+    credit: state.finance?.credit ?? 0,
+    moneyIndex: state.finance?.moneyIndex ?? 100,
   };
   updateFinance(state);
   state.prevRealGdpPc = pc;
@@ -1439,7 +1442,7 @@ export function step(state: SimState): SimEvent[] {
       severity: "notable",
       type: "horizon",
       title: "The planned horizon is complete",
-      detail: `${state.config.name} has lived the ${state.config.years} years you asked to see. The briefing is ready. You can also let it continue.`,
+      detail: `${state.config.name} has lived the ${state.config.years} years you asked to see. The report is ready. You can also let it continue.`,
     });
   }
   if (state.tick % 120 === 0) compact(state);

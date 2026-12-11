@@ -92,7 +92,7 @@ export function DashboardPage() {
           <Link className="speed-btn" to={`/world/${id}/people`}>Census</Link>
           <Link className="speed-btn" to={`/world/${id}/markets`}>Markets</Link>
           <Link className="speed-btn" to={`/world/${id}/forecast`}>Forecast</Link>
-          <Link className="speed-btn" to={`/world/${id}/report`}>Briefing</Link>
+          <Link className="speed-btn" to={`/world/${id}/report`}>Report</Link>
         </div>
       </div>
       <section className="kpis">

@@ -1,6 +1,8 @@
 # Polity
 
-Polity is a living society laboratory. You set the rules — government, taxes, welfare, resources, personality-scale starting conditions — and a population of individual people lives them out. It keeps running when you leave the page. When you want the verdict, it writes a briefing and will set two histories next to each other.
+Polity is a living society laboratory. You set the rules — government, taxes, welfare, resources, personality-scale starting conditions — and a population of individual people lives them out. It keeps running when you leave the page. When you want the verdict, it writes a report and will set two histories next to each other.
+
+The code is released under the MIT license. Copyright (c) 2026 Jason Appleton. See [LICENSE](LICENSE).
 
 Built for Jason Appleton (Crypto Crow).
 
@@ -11,7 +13,7 @@ Built for Jason Appleton (Crypto Crow).
 - Run it for a fixed number of years, or leave it open-ended.
 - Watch population, income, inequality, unemployment, crime, happiness, life expectancy, the budget, stability, protest, and a census of the people.
 - Open any citizen. Each one has Big Five scores, one of the 16 MBTI types, an Enneagram type, needs, a job, a family, wealth, and a politics.
-- Read a briefing: what happened, which settings did it, who gained, who lost, and the events that mattered. Download it as Markdown or JSON.
+- Read a report: how the society changed from the start of the run to the end, section by section. Download it as Markdown, HTML, or JSON, or print it.
 - Save every run and compare two or more, ideally with the same seed.
 - Choose a run mode. **Sandbox** is a fictional society. **Backtest** replays a historical episode (2008, the 1970s oil shock, Weimar-style hyperinflation, COVID 2020, the 2018 corporate-tax cut) and scores the sim against the bundled record. **Forward** starts from a country preset calibrated to a real date and projects society and five markets, with a Monte Carlo range.
 - Watch S&P 500, NASDAQ, gold, silver, and Bitcoin on a candlestick chart. The sim stores one price a month; the chart draws four weekly candles that bridge that close, from the seed, so the same run always redraws the same bars. A sandbox starts every market at 100. A forward or backtest run starts S&P from Robert Shiller's composite and gold and silver from the World Bank Pink Sheet. NASDAQ and Bitcoin stay on a labeled synthetic path unless you download a local tape.
@@ -47,7 +49,7 @@ That writes `packages/engine/data/local-markets.json`, which is gitignored. Rest
 
 ![Live society](docs/screenshots/dashboard.png)
 
-![Briefing](docs/screenshots/report.png)
+![Report](docs/screenshots/report.png)
 
 `npm start` serves the built interface and the API on one port (default 8787):
 
@@ -111,10 +113,10 @@ Give it a persistent disk mounted at `DATA_DIR`.
 npm test
 ```
 
-The suite checks the job and personality catalogs, determinism (including save and resume), sane bounds, elections, the direction of tax, crime, healthcare, and business formation, and that a briefing and a comparison can be built.
+The suite checks the job and personality catalogs, determinism (including save and resume), sane bounds, elections, the direction of tax, crime, healthcare, and business formation, market sensitivities, and that a report and a comparison can be built.
 
 ## Layout
 
-- `packages/engine` — the simulation, the catalogs, the briefing, and the comparison
+- `packages/engine` — the simulation, the catalogs, the report, and the comparison
 - `apps/server` — the loop, JSON persistence, HTTP, and websockets
-- `apps/web` — the launch screen, the live view, the census, the briefing, and comparison
+- `apps/web` — the launch screen, the live view, the census, the report, and comparison

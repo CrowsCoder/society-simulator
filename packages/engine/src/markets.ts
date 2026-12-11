@@ -256,19 +256,114 @@ export interface ReturnInput {
   aiBoost?: number;
   /** Risk bid from an AI incident. Omitted means zero. */
   aiScare?: number;
+  /** Monthly change in the policy rate. +0.01 is a 100bp hike. */
+  policyRateChange?: number;
+  /** This month's inflation minus 2%, if the caller is passing a surprise. Omitted means no extra surprise. */
+  inflationSurprise?: number;
+  /** Monthly change in the unemployment rate. +0.01 is one percentage point. */
+  unemploymentChange?: number;
+  /** Bank solvency, about 0.8 in a calm month. */
+  bankSolvency?: number;
+  /** Political stability, 0–100. */
+  stability?: number;
+  /** 1 in a month the regime changes. */
+  regimeBreak?: number;
+  /** Productivity index. 1 means AI is not lifting cash flows. */
+  aiProductivity?: number;
+  /** Change in the corporate tax rate. Negative is a cut. */
+  corporateTaxChange?: number;
+  /** Monthly real-earnings growth. Defaults to GDP growth. */
+  earningsGrowth?: number;
+  /** log(price / fair value). Positive means the asset is rich and is pulled back. */
+  valuationGap?: number;
+  valuationGapNasdaq?: number;
+  valuationGapGold?: number;
 }
 
-/** Monthly asset returns from the macro state. Pure, so tests can pin the signs. */
+/**
+ * Monthly returns from fundamentals. Noise is a small residual.
+ * Sensitivities are documented in docs/MARKET-SENSITIVITIES.md.
+ */
 export function assetReturns(input: ReturnInput): Quote {
-  const realRate = input.policyRate - input.inflationAnnual;
-  const boost = input.aiBoost ?? 0;
+  const risk = input.risk ?? 0;
+  const dRate = input.policyRateChange ?? 0;
+  const infLevel = Math.max(0, input.inflationAnnual - 0.02);
+  const surprise = input.inflationSurprise ?? 0;
+  const dU = input.unemploymentChange ?? 0;
+  const money = input.moneyGrowth ?? 0;
+  const taxChange = input.corporateTaxChange ?? 0;
+  const ai = (input.aiProductivity ?? 1) - 1 + (input.aiBoost ?? 0);
+  const bankGap = Math.max(0, 0.8 - (input.bankSolvency ?? 0.8));
+  const stability = input.stability ?? 60;
+  const regime = input.regimeBreak ?? 0;
+  const earn = input.earningsGrowth ?? input.gdpGrowthMonthly;
   const scare = input.aiScare ?? 0;
-  const sp = 0.004 + input.gdpGrowthMonthly * 1.35 - realRate * 0.04 - input.risk * 0.055 + input.noise * 0.01 + boost * 0.01 - scare * 0.016;
-  const nasdaq = sp * 1.3 + input.moneyGrowth * 0.15 - realRate * 0.03 + input.noise * 0.014 + boost * 0.014 - scare * 0.006;
-  const gold = 0.002 + input.inflationAnnual * 0.035 + input.risk * 0.028 - realRate * 0.025 + input.noise * 0.006 + scare * 0.024 - boost * 0.004;
-  const silver = gold * 0.72 + sp * 0.4 + input.noise * 0.01;
-  const bitcoin = 0.01 + sp * 1.7 + input.moneyGrowth * 0.8 - realRate * 0.05 + input.noise * 0.045 + boost * 0.01 + scare * 0.008;
+  const debase = input.inflationAnnual > 0.25 ? (input.inflationAnnual - 0.25) * 0.25 : 0;
+  const gap = clampGap(input.valuationGap ?? 0);
+  const real = input.policyRate - input.inflationAnnual;
+
+  const sp =
+    0.0025 +
+    earn * 0.7 +
+    input.gdpGrowthMonthly * 0.45 -
+    dRate * 4.5 -
+    Math.max(0, dU) * 4 -
+    risk * 0.028 -
+    infLevel * 0.05 +
+    money * 0.9 -
+    taxChange * 0.2 +
+    ai * 0.05 -
+    bankGap * 0.08 -
+    Math.max(0, (50 - stability) / 100) * 0.012 -
+    regime * 0.045 -
+    gap * 0.06 +
+    debase * 0.35 -
+    scare * 0.012 +
+    input.noise * 0.008;
+
+  const nasdaq =
+    sp -
+    dRate * 3.2 -
+    Math.max(0, dU) * 1.2 +
+    money * 0.7 +
+    ai * 0.1 -
+    clampGap(input.valuationGapNasdaq ?? gap) * 0.02 +
+    input.noise * 0.004;
+
+  let gold =
+    0.001 -
+    dRate * 3.2 +
+    surprise * 3.2 +
+    infLevel * 0.18 +
+    Math.max(0, dU) * 1.1 +
+    bankGap * 0.12 +
+    Math.max(0, money - 0.002) * 1.1 +
+    regime * 0.025 +
+    debase +
+    scare * 0.02 -
+    Math.max(-0.03, Math.min(0.03, (real - 0.01) * 0.12)) -
+    clampGap(input.valuationGapGold ?? 0) * 0.04 +
+    input.noise * 0.005;
+
+  const silver = gold * 0.58 + sp * 0.42 + input.noise * 0.006;
+  const bitcoin =
+    0.003 +
+    sp * 0.35 -
+    dRate * 6 +
+    money * 2.2 -
+    Math.max(0, dU) * 2 +
+    ai * 0.04 -
+    bankGap * 0.05 +
+    debase * 0.4 +
+    input.noise * 0.018;
+
   return { sp500: sp, nasdaq, gold, silver, bitcoin };
+}
+
+function clampGap(gap: number): number {
+  if (gap < -0.6) return -0.6;
+  if (gap > 0.6) return 0.6;
+  return gap;
 }
 
 export function blankFinance(state: SimState): NonNullable<SimState["finance"]> {
@@ -301,7 +396,7 @@ export function updateFinance(state: SimState): void {
     (state.shocks.some((shock) => shock.kind === "pandemic") ? 0.4 : 0) +
     (state.shocks.some((shock) => shock.kind === "war") ? 0.7 : 0) +
     (state.shocks.some((shock) => shock.kind === "disaster") ? 0.25 : 0) +
-    (finance.crashMonths > 0 ? 0.85 : 0);
+    (finance.crashMonths > 0 ? 0.5 : 0);
   finance.risk = Math.min(1.4, shockRisk + Math.max(0, state.macro.unemployment - 0.05) * 1.4 + (1 - finance.bankSolvency) * 0.3);
   finance.policyRate = state.config.financialSystem ? policyRateFor(state) : finance.policyRate;
   const print = scenario?.moneyPrint ?? 0;
@@ -322,7 +417,21 @@ export function updateFinance(state: SimState): void {
   finance.bankSolvency = Math.max(0.15, Math.min(0.98, finance.bankSolvency * 0.98 + 0.02 * (0.86 - recession - Math.max(0, state.macro.unemployment - 0.06))));
   const prevGdp = state.prevRealGdpPc || state.macro.gdpPerCapita || 1;
   const gdpGrowth = state.macro.gdpPerCapita > 0 ? state.macro.gdpPerCapita / prevGdp - 1 : 0;
+  if (!(finance.earningsBase && finance.earningsBase > 0) && state.realGdp > 0) finance.earningsBase = state.realGdp;
+  if (!finance.anchors) finance.anchors = { ...finance.markets };
   if (state.tick > 0) {
+    const earnBase = finance.earningsBase && finance.earningsBase > 0 ? finance.earningsBase : state.realGdp || 1;
+    const earnIdx = Math.max(0.25, (state.realGdp || earnBase) / earnBase);
+    const real = finance.policyRate - state.macro.inflationAnnual;
+    const discount = Math.min(0.16, Math.max(0.03, real + 0.04 + finance.risk * 0.015));
+    const fairEquity = earnIdx * (0.05 / discount);
+    const fairGold = Math.exp(-3.5 * (real - 0.01));
+    const gapOf = (price: number, anchor: number, fair: number) => {
+      const rel = anchor > 0 ? price / anchor : 1;
+      const raw = Math.log(Math.max(0.05, rel) / Math.max(0.05, fair));
+      return Math.max(-0.6, Math.min(0.6, raw));
+    };
+    const anchors = finance.anchors;
     const returns = assetReturns({
       inflationAnnual: state.macro.inflationAnnual,
       gdpGrowthMonthly: gdpGrowth,
@@ -331,6 +440,18 @@ export function updateFinance(state: SimState): void {
       risk: finance.risk,
       moneyGrowth,
       noise: noise(state.config.seed, state.tick, 4),
+      policyRateChange: finance.prevPolicyRate == null ? 0 : finance.policyRate - finance.prevPolicyRate,
+      inflationSurprise: finance.prevInflation == null ? 0 : state.macro.inflationAnnual - finance.prevInflation,
+      unemploymentChange: finance.prevUnemployment == null ? 0 : state.macro.unemployment - finance.prevUnemployment,
+      bankSolvency: finance.bankSolvency,
+      stability: state.stability,
+      regimeBreak: state.governmentHistory.some((change) => change.tick === state.tick) ? 1 : 0,
+      aiProductivity: state.ai?.productivity ?? 1,
+      corporateTaxChange: finance.prevCorporateRate == null ? 0 : state.policy.corporateRate - finance.prevCorporateRate,
+      earningsGrowth: gdpGrowth,
+      valuationGap: gapOf(finance.markets.sp500, anchors.sp500, fairEquity),
+      valuationGapNasdaq: gapOf(finance.markets.nasdaq, anchors.nasdaq, fairEquity * (1 + Math.max(0, (state.ai?.productivity ?? 1) - 1) * 0.4)),
+      valuationGapGold: gapOf(finance.markets.gold, anchors.gold, fairGold),
       ...aiMarketTilt(state),
     });
     for (const asset of ASSETS) {
@@ -346,6 +467,10 @@ export function updateFinance(state: SimState): void {
   state.macro.silver = finance.markets.silver;
   state.macro.bitcoin = finance.markets.bitcoin;
   state.macro.policyRate = finance.policyRate;
+  finance.prevPolicyRate = finance.policyRate;
+  finance.prevInflation = state.macro.inflationAnnual;
+  finance.prevUnemployment = state.macro.unemployment;
+  finance.prevCorporateRate = state.policy.corporateRate;
 }
 
 export interface RealismScore {

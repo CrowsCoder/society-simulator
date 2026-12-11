@@ -358,6 +358,9 @@ export interface HistoryPoint {
   aiTrust: number;
   aiDisplacement: number;
   aiProductivity: number;
+  bankSolvency: number;
+  credit: number;
+  moneyIndex: number;
 }
 
 /** Where a starting price came from. Synthetic and index paths are not recorded quotes. */
@@ -379,6 +382,12 @@ export interface FinanceState {
   };
   /** Present on worlds created after the public tape. Older saves omit it. */
   sources?: Record<"sp500" | "nasdaq" | "gold" | "silver" | "bitcoin", TapeSource>;
+  anchors?: { sp500: number; nasdaq: number; gold: number; silver: number; bitcoin: number };
+  earningsBase?: number;
+  prevPolicyRate?: number;
+  prevInflation?: number;
+  prevUnemployment?: number;
+  prevCorporateRate?: number;
 }
 
 export interface SimEvent {
@@ -564,6 +573,30 @@ export interface Report {
     oversight: number;
     note: string;
   };
+  sections: ReportSection[];
+  monteCarlo: {
+    seeds: number;
+    months: number;
+    population: number;
+    rows: { metric: string; p10: number; p50: number; p90: number }[];
+  } | null;
+  window: { from: string; to: string; months: number };
+}
+
+export interface ReportMetric {
+  label: string;
+  start: number;
+  end: number;
+  change: number;
+  unit: "number" | "percent" | "index" | "points" | "rate";
+}
+
+export interface ReportSection {
+  id: string;
+  title: string;
+  narrative: string;
+  metrics: ReportMetric[];
+  series?: { name: string; values: number[] };
 }
 
 export interface Comparison {

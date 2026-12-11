@@ -212,8 +212,9 @@ export function getCitizen(id: string, citizenId: number) {
   }>(`/api/worlds/${id}/citizens/${citizenId}`);
 }
 
-export function getReport(id: string) {
-  return json<import("@polity/engine/types.ts").Report>(`/api/worlds/${id}/report`);
+export function getReport(id: string, query = "") {
+  const suffix = query ? `?${query}` : "";
+  return json<import("@polity/engine/types.ts").Report>(`/api/worlds/${id}/report${suffix}`);
 }
 
 export function deleteWorld(id: string) {

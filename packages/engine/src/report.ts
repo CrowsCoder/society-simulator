@@ -2,6 +2,7 @@ import { defaultAi } from "./ai.js";
 import { ENNEAGRAM_NAMES, JOB_BY_ID, MBTI_TYPES, governmentById } from "./catalog.js";
 import { ASSETS, scoreBacktest } from "./markets.js";
 import { ageYears, classLabel, jobTitle } from "./people.js";
+import { buildSections } from "./report-sections.js";
 import type { HistoryPoint, Report, ReportGroup, SimEvent, SimState } from "./types.js";
 
 function num(value: number, digits = 0): string {
@@ -77,8 +78,19 @@ function toGroup(row: Ranked): ReportGroup {
   };
 }
 
-export function buildReport(state: SimState, history: HistoryPoint[], events: SimEvent[]): Report {
-  const series = history.length ? history : [state.macro];
+export function buildReport(
+  state: SimState,
+  history: HistoryPoint[],
+  events: SimEvent[],
+  options?: { fromTick?: number; toTick?: number; monteCarlo?: Report["monteCarlo"] },
+): Report {
+  let series = history.length ? history : [state.macro];
+  if (options?.fromTick != null || options?.toTick != null) {
+    const from = options.fromTick ?? Number.NEGATIVE_INFINITY;
+    const to = options.toTick ?? Number.POSITIVE_INFINITY;
+    const sliced = series.filter((point) => point.tick >= from && point.tick <= to);
+    if (sliced.length >= 1) series = sliced;
+  }
   const start = series[0] ?? state.initial;
   const end = series[series.length - 1] ?? state.macro;
   const months = Math.max(1, series.length - 1);
@@ -134,8 +146,8 @@ export function buildReport(state: SimState, history: HistoryPoint[], events: Si
       : `${govEnd.name} lasted the whole run. Stability ended at ${num(end.stability)}.`,
   ];
 
-  return {
-    title: interim ? `Interim briefing — ${state.config.name}` : `Briefing — ${state.config.name}`,
+  const result: Report = {
+    title: interim ? `Interim report — ${state.config.name}` : `Report — ${state.config.name}`,
     society: state.config.name,
     interim,
     yearsElapsed,
@@ -165,7 +177,16 @@ export function buildReport(state: SimState, history: HistoryPoint[], events: Si
     }),
     realism: state.config.mode === "backtest" ? scoreBacktest(state, series) : null,
     ai: aiBrief(state),
+    sections: [],
+    monteCarlo: options?.monteCarlo ?? null,
+    window: {
+      from: start.year === 0 ? "Founding" : `Year ${start.year}, month ${start.month}`,
+      to: end.year === 0 ? "Founding" : `Year ${end.year}, month ${end.month}`,
+      months: Math.max(0, series.length - 1),
+    },
   };
+  result.sections = buildSections(state, series, events, causes, result.realism ? result.realism.notes.join(" ") : null, result.monteCarlo);
+  return result;
 }
 
 function aiBrief(state: SimState): Report["ai"] {
@@ -212,7 +233,7 @@ function writeSummary(
 ): string {
   const cfg = state.config;
   const horizon = years < 0.2 ? "a few months" : `${years.toFixed(years < 3 ? 1 : 0)} years`;
-  const open = interim ? "This is an interim briefing. The society is still in motion." : "This is the closing briefing.";
+  const open = interim ? "This is an interim report. The society is still in motion." : "This is the closing report.";
   const regime = changed
     ? `It was founded as a ${govStart.toLowerCase()} and is now a ${govEnd.toLowerCase()}.`
     : `It remained a ${govEnd.toLowerCase()} for the whole period.`;
@@ -392,6 +413,13 @@ function notables(state: SimState): Report["notableCitizens"] {
   return rows;
 }
 
+function formatMetric(value: number, unit: Report["sections"][number]["metrics"][number]["unit"]): string {
+  if (unit === "percent" || unit === "rate") return `${(value * 100).toFixed(1)}%`;
+  if (unit === "points") return value.toFixed(2);
+  if (Math.abs(value) >= 100) return value.toFixed(0);
+  return value.toFixed(2);
+}
+
 export function reportToMarkdown(report: Report): string {
   const lines: string[] = [];
   lines.push(`# ${report.title}`);
@@ -400,6 +428,18 @@ export function reportToMarkdown(report: Report): string {
   lines.push("");
   lines.push(report.summary);
   lines.push("");
+  lines.push(`Window: ${report.window.from} to ${report.window.to} (${report.window.months} months). Seed ${report.society}.`);
+  lines.push("");
+  for (const section of report.sections) {
+    lines.push(`## ${section.title}`);
+    lines.push("");
+    lines.push(section.narrative);
+    lines.push("");
+    for (const row of section.metrics) {
+      lines.push(`- ${row.label}: ${formatMetric(row.start, row.unit)} → ${formatMetric(row.end, row.unit)}`);
+    }
+    if (section.metrics.length) lines.push("");
+  }
   lines.push(`Government path: ${report.governmentPath}.`);
   lines.push("");
   lines.push("## Highlights");
